@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Just Us — Private Chat for Two</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;--bg:#fff7f6;--card:#fff;--ink:#3a2a2e;--mute:#9a8387;--pink:#e8456b;--pale:#f3e4e6;--line:#f0d9dc}*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(135deg,#fff7f6,#ffe3ea,#fdeef3);background-size:300% 300%;animation:bg 18s ease infinite}@keyframes bg{50%{background-position:100% 50%}}button,input{font:inherit}button{border:0;border-radius:13px;padding:12px 17px;background:linear-gradient(135deg,#f35b82,#d63a74);color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}input{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none;margin:0 0 11px}input:focus{border-color:var(--pink);box-shadow:0 0 0 3px #e8456b20}.app{min-height:100%;max-width:620px;margin:auto;display:flex;flex-direction:column}.gate{margin:auto;width:min(100%,440px);padding:26px;text-align:center}.gate h1{font-size:32px;margin:0 0 5px;background:linear-gradient(90deg,#f35b82,#d63a74);color:transparent;background-clip:text}.muted{color:var(--mute)}.tabs{display:flex;gap:7px;margin:20px 0 14px}.tabs button{flex:1;background:var(--pale);color:var(--ink);box-shadow:none}.tabs button.on{background:var(--pink);color:#fff}.gate .primary{width:100%}#err{min-height:22px;color:#c62848;font-size:13px;margin:3px 0 9px}.panel{background:#ffffffd9;backdrop-filter:blur(16px);border:1px solid #fff;border-radius:20px;box-shadow:0 15px 45px #a84b6212;padding:22px}.top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#ffffffc9;border-bottom:1px solid var(--line)}.top b{display:block}.top small{color:var(--mute)}.quiet{background:transparent;color:var(--mute);box-shadow:none;padding:8px}.roomgate{margin:auto;width:min(100%,480px);padding:20px}.chat{height:100dvh;max-width:760px;margin:auto;display:flex;flex-direction:column;background:#ffffffad}.chathead{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;background:#ffffffd9;border-bottom:1px solid var(--line)}.chathead small{display:block;color:var(--mute)}#status{font-size:12px;color:var(--mute)}#messages{flex:1;overflow:auto;padding:18px 14px;display:flex;flex-direction:column;gap:9px}.bubble{max-width:82%;padding:10px 14px;border-radius:18px;background:var(--pale);white-space:pre-wrap;overflow-wrap:anywhere}.bubble.mine{align-self:flex-end;color:white;background:linear-gradient(135deg,#f35b82,#d63a74);border-bottom-right-radius:5px}.bubble.theirs{align-self:flex-start;border-bottom-left-radius:5px}.bubble time{display:block;font-size:10px;opacity:.7;margin-top:3px}.empty{margin:auto;text-align:center;color:var(--mute)}.composer{display:flex;gap:8px;padding:11px;background:#ffffffdf;border-top:1px solid var(--line)}.composer input{margin:0;min-width:0}.composer button{white-space:nowrap}.hint{font-size:12px;color:var(--mute);line-height:1.5}@media(min-width:700px){.chat{height:min(850px,94dvh);margin:3dvh auto;border-radius:22px;overflow:hidden;box-shadow:0 15px 55px #a84b6218;border:1px solid #fff}}
+</style></head>
+<body><main id="app" class="app"><section class="gate"><div class="panel"><h1>💌 Just Us</h1><p class="muted">A private chat for two. Just your little corner of the internet.</p><p>Loading…</p></div></section></main>
+<script>
+const SUPABASE_URL='https://xpqtenebdrhbgjdhydjw.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_3stuFp36GSzpR5Lxk1dw6Q_M49L9eYs';
+const app=document.getElementById('app');let sb=null,user=null,roomId=null,roomCode='',cryptoKey=null,msgChannel=null,presChannel=null,msgSub=null;
+const $=id=>document.getElementById(id);const clean=s=>s.trim().toLowerCase().replace(/[^a-z0-9_-]/g,'');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function derive(word,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(word),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:180000,hash:'SHA-256'},k,512))}
+function say(id,msg){if($(id))$(id).textContent=msg}
+// Existing Supabase accounts shown in the user's dashboard.
+// Users type only the short username; Supabase receives the mapped email internally.
+const EXISTING_USERS = {
+  amal: 'amal@gmail.com',
+  jaida: 'jaida@gmail.com'
+};
+function authScreen(message=''){
+  app.className='app';
+  app.innerHTML=`<section class="gate"><div class="panel">
+    <h1>💌 Just Us</h1>
+    <p class="muted">A private chat for two. Just your little corner of the internet.</p>
+    <div style="margin:20px 0 14px;text-align:left">
+      <label for="username" class="hint" style="display:block;margin:0 0 6px">Username</label>
+      <input id="username" placeholder="Enter your username" maxlength="20" autocomplete="username">
+      <label for="password" class="hint" style="display:block;margin:0 0 6px">Password</label>
+      <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password">
+    </div>
+    <div id="err">${esc(message)}</div>
+    <button id="authBtn" class="primary" style="width:100%">Log in</button>
+    <p class="hint" style="margin-top:15px">Only the two existing accounts can log in. Account creation is disabled.</p>
+  </div></section>`;
+  $('authBtn').onclick=authenticate;
+  $('password').addEventListener('keydown',e=>{if(e.key==='Enter')authenticate()});
+}
+async function authenticate(){
+  const btn=$('authBtn'),username=clean($('username').value),password=$('password').value;
+  const email=EXISTING_USERS[username];
+  if(!email)return say('err','Unknown username. Use amal or jaida.');
+  if(!password)return say('err','Enter your password.');
+  btn.disabled=true;say('err','Logging in…');
+  try{
+    const {data,error}=await sb.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    user=data.user;
+    const {error:profileError}=await sb.from('profiles').upsert({id:user.id,username});
+    if(profileError)throw profileError;
+    roomScreen();
+  }catch(e){
+    say('err',e.message||'Login failed. Check your username and password.');
+    btn.disabled=false;
+  }
+}
+function roomScreen(message=''){app.className='app';app.innerHTML=`<header class="top"><div><b>Hi, ${esc((user.user_metadata&&user.user_metadata.username)||'there')} 👋</b><small>Open your private room</small></div><button class="quiet" id="logout">Log out</button></header><section class="roomgate"><div class="panel"><h2 style="margin-top:0">Your space for two 💗</h2><p class="muted">Enter the same room name and secret word as your partner. The first person creates the room.</p><input id="room" placeholder="Room name (e.g. sunny-panda-42)" maxlength="40"><input id="secret" type="password" placeholder="Shared secret word" autocomplete="off"><div id="err">${esc(message)}</div><button id="enter" class="primary" style="width:100%">Enter room</button><p class="hint" style="margin-top:14px">Messages are encrypted in your browser with your shared secret word. Keep it private and don't forget it.</p></div></section>`;$('logout').onclick=async()=>{await sb.auth.signOut();user=null;authScreen()};$('enter').onclick=enterRoom}
+async function enterRoom(){const btn=$('enter'),code=clean($('room').value),word=$('secret').value;if(code.length<4)return say('err','Room name needs at least 4 characters.');if(word.length<4)return say('err','Secret word needs at least 4 characters.');btn.disabled=true;say('err','Unlocking your room…');try{let {data:saltText,error}=await sb.rpc('get_room_salt',{p_room_code:code});if(error)throw error;let salt;if(saltText){salt=unb(saltText)}else{salt=crypto.getRandomValues(new Uint8Array(16))}const derived=await derive(word,salt),verifier=b64(derived.slice(0,32));const {data,error:joinError}=await sb.rpc('enter_room',{p_room_code:code,p_salt:b64(salt),p_verifier:verifier});if(joinError)throw joinError;roomId=data;roomCode=code;cryptoKey=await crypto.subtle.importKey('raw',derived.slice(32),'AES-GCM',false,['encrypt','decrypt']);chatScreen()}catch(e){say('err',e.message||'Could not open the room. Check the room name and secret word.');btn.disabled=false}}
+async function encrypt(text){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,new TextEncoder().encode(text));return {iv:b64(iv),ciphertext:b64(ct)}}
+async function decrypt(row){try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(row.iv)},cryptoKey,unb(row.ciphertext));return new TextDecoder().decode(pt)}catch{return '🔒 Unable to decrypt this message'}}
+async function renderMessages(){const {data,error}=await sb.from('messages').select('*').eq('room_id',roomId).order('created_at',{ascending:true}).limit(300);if(error){say('status','Could not load messages');return}const list=$('messages');if(!data.length){list.innerHTML='<div class="empty">No messages yet.<br>Say hi 💕</div>';return}const decoded=await Promise.all(data.map(async r=>({r,text:await decrypt(r)})));list.innerHTML='';for(const {r,text} of decoded){const el=document.createElement('div');el.className='bubble '+(r.sender_id===user.id?'mine':'theirs');el.textContent=text;const tm=document.createElement('time');tm.textContent=new Date(r.created_at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});el.appendChild(tm);list.appendChild(el)}list.scrollTop=list.scrollHeight}
+function chatScreen(){app.className='chat';app.innerHTML=`<header class="chathead"><div><b>💌 ${esc(roomCode)}</b><small>Private room for two</small></div><div style="text-align:right"><div id="status">🔒 Encrypted · Connecting…</div><button class="quiet" id="leave">Leave</button></div></header><div id="messages"><div class="empty">Loading messages…</div></div><form id="composer" class="composer"><input id="message" maxlength="2000" placeholder="Write a message…" autocomplete="off"><button id="send">Send</button></form>`;$('leave').onclick=leaveRoom;$('composer').onsubmit=sendMessage;renderMessages();msgChannel=sb.channel('messages-'+roomId).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'room_id=eq.'+roomId},()=>renderMessages()).subscribe();presChannel=sb.channel('presence-'+roomId,{config:{presence:{key:user.id}}});presChannel.on('presence',{event:'sync'},()=>{const state=presChannel.presenceState();const count=Object.keys(state).length;say('status','🔒 Encrypted · '+(count>1?'Partner online':'Waiting for your partner'))}).subscribe(async status=>{if(status==='SUBSCRIBED')await presChannel.track({username:user.user_metadata?.username||'Partner',online_at:new Date().toISOString()})})}
+async function sendMessage(e){e.preventDefault();const input=$('message'),btn=$('send'),text=input.value.trim();if(!text)return;btn.disabled=true;try{const enc=await encrypt(text);const {error}=await sb.from('messages').insert({room_id:roomId,sender_id:user.id,iv:enc.iv,ciphertext:enc.ciphertext});if(error)throw error;input.value='';await renderMessages()}catch(err){alert('Message could not be sent: '+err.message)}finally{btn.disabled=false;input.focus()}}
+async function leaveRoom(){if(msgChannel)await sb.removeChannel(msgChannel);if(presChannel)await sb.removeChannel(presChannel);msgChannel=presChannel=null;roomId=null;cryptoKey=null;roomScreen()}
+async function init(){if(!window.supabase){app.innerHTML='<p>Could not load Supabase library. Check your internet connection.</p>';return}if(SUPABASE_URL.startsWith('YOUR_')||SUPABASE_ANON_KEY.startsWith('YOUR_')){authScreen('login','Setup required: add your Supabase URL and anon key in index.html.');return}sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;roomScreen()}else authScreen()}
+init();
+</script></body></html>

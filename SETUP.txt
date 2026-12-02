@@ -1,0 +1,19 @@
+JUST US — EXISTING ACCOUNTS EDITION
+
+This version does NOT create accounts. It logs into the two accounts already present in your Supabase Authentication > Users list.
+
+USERNAME MAPPING
+- amal  -> amal@gmail.com
+- jaida -> jaida@gmail.com
+
+The website displays username + password only. Supabase receives the mapped email internally.
+Use the passwords already assigned to those two Supabase accounts.
+
+IMPORTANT
+- Do not use the Create account button; it has been removed.
+- If your actual usernames or account email addresses differ, update EXISTING_USERS in index.html.
+- Run the existing supabase-schema.sql once in Supabase SQL Editor if you have not already done so.
+- Host with VS Code Live Server or GitHub Pages; do not open with file://.
+- Keep your Supabase publishable key in the client; never use a service_role/secret key.
+
+After login, both existing users must enter the same room name and shared secret word.
