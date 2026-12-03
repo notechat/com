@@ -1,0 +1,38 @@
+begin;
+create table if not exists public.ju_direct_members (user_id uuid primary key references auth.users(id));
+revoke all on public.ju_direct_members from anon, authenticated;
+alter table public.ju_direct_members enable row level security;
+do $$ begin
+ if (select count(*) from auth.users where lower(email) in ('amal@gmail.com','jaida@gmail.com')) <> 2 then raise exception 'Both existing accounts must exist'; end if;
+ insert into public.ju_direct_members select id from auth.users where lower(email) in ('amal@gmail.com','jaida@gmail.com') on conflict do nothing;
+end $$;
+create or replace function public.ju_direct_room_v1() returns uuid language plpgsql stable security definer set search_path='' as $$ begin
+ if not exists(select 1 from public.ju_direct_members where user_id=auth.uid()) then raise exception 'Not authorized'; end if;
+ return 'e15782be-985a-4a92-8a26-5c16c24f1201'::uuid;
+end $$;
+revoke all on function public.ju_direct_room_v1() from public,anon;
+grant execute on function public.ju_direct_room_v1() to authenticated;
+create table if not exists public.ju_direct_messages(id bigint generated always as identity primary key, room_id uuid not null check(room_id='e15782be-985a-4a92-8a26-5c16c24f1201'), sender_id uuid not null references auth.users(id),  iv text not null check(iv='direct-v1'), ciphertext text not null, created_at timestamptz not null default now());
+alter table public.ju_direct_messages enable row level security;
+revoke all on public.ju_direct_messages from anon,authenticated;
+grant select,insert on public.ju_direct_messages to authenticated;
+grant usage,select on sequence public.ju_direct_messages_id_seq to authenticated;
+drop policy if exists direct_read on public.ju_direct_messages;
+create policy direct_read on public.ju_direct_messages for select to authenticated using(room_id=public.ju_direct_room_v1());
+drop policy if exists direct_write on public.ju_direct_messages;
+create policy direct_write on public.ju_direct_messages for insert to authenticated with check(room_id=public.ju_direct_room_v1() and sender_id=auth.uid());
+do $$ begin alter publication supabase_realtime add table public.ju_direct_messages; exception when duplicate_object then null; end $$;
+create table if not exists public.ju_direct_events(id bigint generated always as identity primary key, room_id uuid not null check(room_id='e15782be-985a-4a92-8a26-5c16c24f1201'), sender_id uuid not null references auth.users(id), kind text not null check(kind in ('habit','check','signal')), iv text not null check(iv='direct-v1'), ciphertext text not null, created_at timestamptz not null default now());
+alter table public.ju_direct_events enable row level security;
+revoke all on public.ju_direct_events from anon,authenticated;
+grant select,insert on public.ju_direct_events to authenticated;
+grant usage,select on sequence public.ju_direct_events_id_seq to authenticated;
+drop policy if exists direct_read on public.ju_direct_events;
+create policy direct_read on public.ju_direct_events for select to authenticated using(room_id=public.ju_direct_room_v1());
+drop policy if exists direct_write on public.ju_direct_events;
+create policy direct_write on public.ju_direct_events for insert to authenticated with check(room_id=public.ju_direct_room_v1() and sender_id=auth.uid());
+do $$ begin alter publication supabase_realtime add table public.ju_direct_events; exception when duplicate_object then null; end $$;
+create or replace function public.ju_direct_partner_v1() returns uuid language sql stable security definer set search_path='' as $$ select user_id from public.ju_direct_members where user_id<>auth.uid() and exists(select 1 from public.ju_direct_members where user_id=auth.uid()) limit 1 $$;
+revoke all on function public.ju_direct_partner_v1() from public,anon;
+grant execute on function public.ju_direct_partner_v1() to authenticated;
+commit;
